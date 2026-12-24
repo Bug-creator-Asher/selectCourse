@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tongji-select-course"
+version = "0.2.0"
+description = "Refactored Tongji 1-system election query & guarded write-test client reusing tongji-local-agent"
+requires-python = ">=3.11"
+readme = "README.md"
+dependencies = [
+  "cryptography>=42,<53",
+  "httpx>=0.28,<1",
+  "pydantic>=2.11,<3",
+  "python-dotenv>=1.1,<2",
+  "tongji-local-agent>=0.1.0",
+]
+
+[project.scripts]
+select-course = "select_course.cli:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3,<10",
+  "pytest-asyncio>=1.0,<2",
+  "ruff>=0.12,<1",
+  "mypy>=1.16,<2",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/select_course"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "ASYNC", "RUF006"]
+
+[tool.mypy]
+python_version = "3.11"
+check_untyped_defs = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["tongji_agent", "tongji_agent.*"]
+ignore_missing_imports = true
