@@ -5,15 +5,21 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 from typing import Any
 
-from tongji_agent.errors import PortalError
+from tongji_agent.errors import PortalError, fail
 
 from .client import ElectionClient
-from .config import default_env_path, load_config
-from .session import QrBrowserAuth
+from .config import default_env_path, load_config, load_config_from_env
+from .session import AuthBundle, QrBrowserAuth
+
+DEFAULT_BROWSER_UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
 
 
 def _configure_logging(verbose: bool) -> None:
@@ -41,11 +47,16 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=f"私有配置文件路径（默认：{default_env_path()}）",
     )
+    parser.add_argument(
+        "--from-env",
+        action="store_true",
+        help="从当前进程环境变量读取配置与 TJ_SESSION_ID（适用于远程环境免桌面实测）",
+    )
     parser.add_argument("--verbose", action="store_true", help="输出调试日志（不含敏感凭据）")
 
     sub = parser.add_subparsers(dest="command", required=True)
 
-    q_cmd = sub.add_parser("query", help="扫码登录并查询第二学期已选/未选课程")
+    q_cmd = sub.add_parser("query", help="查询第二学期已选/未选课程")
     q_cmd.add_argument(
         "--course-codes",
         default="",
@@ -70,14 +81,22 @@ def main(argv: list[str] | None = None) -> int:
     _configure_logging(args.verbose)
 
     try:
-        config = load_config(args.env_file)
-        auth_provider = QrBrowserAuth(browser=config.browser)
-        auth = auth_provider.authenticate(force=True)
+        config = load_config_from_env() if args.from_env else load_config(args.env_file)
+        env_session_id = os.environ.get("TJ_SESSION_ID", "").strip()
+        if args.from_env or env_session_id:
+            if not env_session_id:
+                fail("session_missing", "使用 --from-env 模式时必须提供 TJ_SESSION_ID 环境变量。", 401)
+            auth = AuthBundle(cookies={"sessionid": env_session_id}, user_agent=DEFAULT_BROWSER_UA)
+            reauth_cb = None
+        else:
+            auth_provider = QrBrowserAuth(browser=config.browser)
+            auth = auth_provider.authenticate(force=True)
+            reauth_cb = lambda: auth_provider.authenticate(force=False)  # noqa: E731
 
         with ElectionClient(
             config,
             auth,
-            reauth_callback=lambda: auth_provider.authenticate(force=False),
+            reauth_callback=reauth_cb,
         ) as client:
             ctx = client.resolve_context()
             if args.command == "query":

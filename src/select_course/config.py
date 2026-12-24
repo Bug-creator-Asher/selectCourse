@@ -110,6 +110,16 @@ def load_config(path: Path | None = None) -> ElectionConfig:
     env_path = path or default_env_path()
     values = _read_private_env(env_path)
 
+    return _build_config(values)
+
+
+def load_config_from_env() -> ElectionConfig:
+    """Load config from environment variables (for remote VM credential-card execution)."""
+    values = {k: os.environ.get(k, "").strip() for k in SUPPORTED_KEYS if os.environ.get(k) is not None}
+    return _build_config(values)
+
+
+def _build_config(values: dict[str, str]) -> ElectionConfig:
     student_id = values.get("TJ_STUDENT_ID", "")
     if not student_id or not student_id.isdigit() or len(student_id) > 24:
         fail("config_invalid", "TJ_STUDENT_ID 必须为有效数字学号。", 400)
